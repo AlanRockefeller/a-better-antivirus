@@ -5,4 +5,4 @@ package baits
 // uses, installs and fetches only a file that matches it (CheckPlaces). A
 // hash isn't the places, so it doesn't make the program look like a
 // stealer (see places.go).
-const PlacesSHA256 = "03f3bb83fe642a9ae5f701be384848d1fbd52a9b571071de56c16f960e7aa888"
+const PlacesSHA256 = "d8a14b8159d2b780b13b02612513b833d41508ee8c8ac29c4cad44bd289f298e"
