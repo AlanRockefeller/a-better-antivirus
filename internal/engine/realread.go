@@ -194,7 +194,7 @@ func (e *Engine) HandleRealRead(oa *detect.Access) {
 		return
 	}
 	if why := e.keychainClient(cls, oa, image, ref); why != "" {
-		e.Ops.Logf("%s (pid %d) read %s (%s): %s, keeping its own passwords there: never judged", image, oa.PID, oa.Path, oa.Real.Name, why)
+		e.Ops.Logf("%s (pid %d) read %s (%s): %s: never judged", image, oa.PID, oa.Path, oa.Real.Name, why)
 		return
 	}
 	if oa.Real.Dev != "" {
@@ -357,13 +357,17 @@ func (e *Engine) keychainClient(cls *classify.Classifier, oa *detect.Access, ima
 			return ""
 		}
 	}
-	// (Not for the keyring's daemons: the switches and settings drivenApp
-	// looks for are browsers', Node's and macOS's, and gnome-keyring-daemon's
-	// own -r, --replace, is no --require.)
-	if id != "keyring" && e.drivenApp(cls, oa, image) {
+	if id == "keyring" {
+		// (No drivenApp: the switches and settings it looks for are
+		// browsers', Node's and macOS's, and gnome-keyring-daemon's own -r,
+		// --replace, is no --require. Code put into the daemon (LD_PRELOAD)
+		// or a starter nobody vouches for made v critical above.)
+		return why + ", managing its own password store"
+	}
+	if e.drivenApp(cls, oa, image) {
 		return "" // (made to run someone else's code: judged as before)
 	}
-	return why
+	return why + ", keeping its own passwords in the keychain"
 }
 
 // agentPassDriven says why a coding agent's own app's program reading the

@@ -111,11 +111,11 @@ func (c *Classifier) KeychainClient(image string, pid uint32, sig provenance.Res
 			return "GNOME Keyring"
 		}
 	case "/usr/bin/kwalletd5":
-		if (sig.Signer == "libkf5wallet-bin" || sig.Signer == "kf5-kwallet") && filepath.Ext(path) == ".kwl" {
+		if (sig.Signer == "libkf5wallet-bin" || sig.Signer == "kf5-kwallet" || sig.Signer == "kwallet5" || sig.Signer == "kwalletd5") && filepath.Ext(path) == ".kwl" {
 			return "KWallet"
 		}
 	case "/usr/bin/kwalletd6", "/usr/bin/ksecretd":
-		if (sig.Signer == "kwallet" || sig.Signer == "kwallet6" || sig.Signer == "kf6-kwallet") && filepath.Ext(path) == ".kwl" {
+		if (sig.Signer == "kwallet" || sig.Signer == "kwallet6" || sig.Signer == "kf6-kwallet" || sig.Signer == "kwalletd6") && filepath.Ext(path) == ".kwl" {
 			return "KWallet"
 		}
 	}

@@ -62,7 +62,11 @@ func TestKeyringReadByACopy(t *testing.T) {
 
 func TestKeyringDaemonUntrusted(t *testing.T) {
 	const pid = 426300
-	e, ops, dir := untrustedEngine(t)
+	// (The guard off: an untrusted origin is judged all the same.)
+	e, ops, cfg := realLevel(t, config.RealDataOff)
+	dir := filepath.Dir(downloaded())
+	cfg.Untrusted = []config.UntrustedFolder{{Path: dir}}
+	e.Configure(cfg, config.NewState())
 	ops.images[pid] = gnomeDaemon
 	ops.sigs[gnomeDaemon] = provenance.Result{Signed: true, Valid: true, Signer: "gnome-keyring"}
 	e.classifier.Environ = func(uint32) []string { return []string{} }
