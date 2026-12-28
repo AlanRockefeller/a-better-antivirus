@@ -96,14 +96,6 @@ func TestKeyringFirstReadPerDesktop(t *testing.T) {
 	}
 }
 
-type keyringOps struct {
-	*realOps
-	cmd string
-}
-
-func (o *keyringOps) CommandLine(uint32) string                { return o.cmd }
-func (o *keyringOps) RecordedCommandLine(uint32, int64) string { return o.cmd }
-
 // How the daemon is started doesn't make it a driven app: its -r is
 // --replace, not Node's --require, and its environment may not be readable.
 func TestKeyringDaemonHoweverStarted(t *testing.T) {
@@ -121,9 +113,8 @@ func TestKeyringDaemonHoweverStarted(t *testing.T) {
 		{"-r -d", []string{"LANG=C"}},
 		{"--daemonize --login", nil},
 	} {
-		_, ops, cfg := realEngine(t, true)
-		e := New(&keyringOps{ops, gnomeDaemon + " " + tc.args}, 1)
-		e.Configure(cfg, config.NewState())
+		e, ops, _ := realEngine(t, true)
+		ops.cmds = map[uint32]string{pid: gnomeDaemon + " " + tc.args}
 		ops.images[pid], ops.sigs[gnomeDaemon] = gnomeDaemon, sig
 		e.classifier.Environ = func(uint32) []string { return tc.env }
 		e.HandleRealRead(keyringRead(t, pid, gnomeDaemon, loginRing))
