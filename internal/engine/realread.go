@@ -194,7 +194,7 @@ func (e *Engine) HandleRealRead(oa *detect.Access) {
 		return
 	}
 	if why := e.keychainClient(cls, oa, image, ref); why != "" {
-		e.Ops.Logf("%s (pid %d) read %s (%s): %s, keeping its own passwords in the keychain: never judged", image, oa.PID, oa.Path, oa.Real.Name, why)
+		e.Ops.Logf("%s (pid %d) read %s (%s): %s, keeping its own passwords there: never judged", image, oa.PID, oa.Path, oa.Real.Name, why)
 		return
 	}
 	if oa.Real.Dev != "" {
@@ -327,11 +327,15 @@ func (e *Engine) HandleRealRead(oa *detect.Access) {
 }
 
 func (e *Engine) keychainClient(cls *classify.Classifier, oa *detect.Access, image string, ref classify.Bait) string {
-	if oa.Real == nil || config.CatalogBaitID(oa.Real.ID) != "keychain" || !baits.SystemStore(oa.Real.ID) {
+	if oa.Real == nil || !baits.SystemStore(oa.Real.ID) {
+		return ""
+	}
+	id := config.CatalogBaitID(oa.Real.ID)
+	if id != "keychain" && id != "keyring" {
 		return ""
 	}
 	sig := e.verifyRunning(oa.PID, image) // (the code that runs, not the file now at its name)
-	why := cls.KeychainClient(image, oa.PID, sig)
+	why := cls.KeychainClient(image, oa.PID, sig, oa.Path)
 	if why == "" {
 		return ""
 	}
@@ -353,7 +357,10 @@ func (e *Engine) keychainClient(cls *classify.Classifier, oa *detect.Access, ima
 			return ""
 		}
 	}
-	if e.drivenApp(cls, oa, image) {
+	// (Not for the keyring's daemons: the switches and settings drivenApp
+	// looks for are browsers', Node's and macOS's, and gnome-keyring-daemon's
+	// own -r, --replace, is no --require.)
+	if id != "keyring" && e.drivenApp(cls, oa, image) {
 		return "" // (made to run someone else's code: judged as before)
 	}
 	return why
@@ -940,6 +947,11 @@ func storeKey(r *detect.RealStore) string { return r.ID + "|" + strings.ToLower(
 // first.
 func RealStoreOf(st baits.Store, path string) (r detect.RealStore, first string) {
 	r = detect.RealStore{ID: st.ID, Name: st.Name, Kind: st.Kind}
+	// GNOME Keyring and KWallet share a store, but have different daemons.
+	// Judge the first read of each, even if the other was read already.
+	if st.Kind == baits.StoreKeys && config.CatalogBaitID(st.ID) == "keyring" {
+		return r, st.ID + "#" + filepath.Ext(path)
+	}
 	if st.Kind != baits.StoreBrowser {
 		return r, st.ID
 	}

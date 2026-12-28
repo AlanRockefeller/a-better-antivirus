@@ -2444,18 +2444,6 @@ store keyring
 	root   {home}/.local/share
 	match  keyrings/*.keyring
 	match  kwalletd/*.kwl
-	# The daemons that keep it (ksecretd: KDE's newer one). The signer is the
-	# package, by its whole name on Arch, Debian, Ubuntu and Fedora: a part of
-	# one would take in kwalletmanager and the like.
-	owner  gnome-keyring-daemon
-	owner  kwalletd5
-	owner  kwalletd6
-	owner  ksecretd
-	signer ^gnome-keyring|^kwallet|^kwallet6|^libkf5wallet-bin|^kf5-kwallet|^kf6-kwallet
-	host   /usr/bin/gnome-keyring-daemon
-	host   /usr/bin/kwalletd5
-	host   /usr/bin/kwalletd6
-	host   /usr/bin/ksecretd
 # Telegram and Discord installed as a snap or a flatpak keep their data in
 # the package's own folder, not where the baits below imitate them: those
 # folders are watched for "Protect my real data" too (nothing is planted).

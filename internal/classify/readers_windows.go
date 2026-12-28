@@ -144,7 +144,7 @@ func webNetworkProcess(string, provenance.Result) bool { return false }
 
 // KeychainClient is macOS's (readers_darwin.go): its login keychain is
 // opened by every program that keeps a password in it. Not here.
-func (c *Classifier) KeychainClient(image string, pid uint32, sig provenance.Result) string {
+func (c *Classifier) KeychainClient(image string, pid uint32, sig provenance.Result, path string) string {
 	return ""
 }
 
