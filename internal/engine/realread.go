@@ -360,8 +360,13 @@ func (e *Engine) keychainClient(cls *classify.Classifier, oa *detect.Access, ima
 	if id == "keyring" {
 		// (No drivenApp: the switches and settings it looks for are
 		// browsers', Node's and macOS's, and gnome-keyring-daemon's own -r,
-		// --replace, is no --require. Code put into the daemon (LD_PRELOAD)
-		// or a starter nobody vouches for made v critical above.)
+		// --replace, is no --require. A library from a folder of yours, or a
+		// starter nobody vouches for, made v critical above; one from memory
+		// didn't.)
+		if how := e.keyringTampered(cls, oa); how != "" {
+			e.Ops.Logf("%s (pid %d) read %s (%s): %s, but %s: no pass", image, oa.PID, oa.Path, oa.Real.Name, why, how)
+			return ""
+		}
 		return why + ", managing its own password store"
 	}
 	if e.drivenApp(cls, oa, image) {

@@ -27,6 +27,14 @@ func keyringRead(t *testing.T, pid uint32, image, file string) *detect.Access {
 	return &detect.Access{Time: time.Now(), Op: detect.OpRead, PID: pid, Image: image, Path: path, Real: &r}
 }
 
+// loadedCode has the daemon's maps say code (ok: they can be read).
+func loadedCode(t *testing.T, code string, ok bool) {
+	t.Helper()
+	old := procMemoryCode
+	procMemoryCode = func(uint32) (string, bool) { return code, ok }
+	t.Cleanup(func() { procMemoryCode = old })
+}
+
 // The Linux classifier checks the installed file when judging the process
 // chain. The package and file combinations are tested in classify.
 func TestKeyringReadByItsOwnDaemon(t *testing.T) {
@@ -34,6 +42,7 @@ func TestKeyringReadByItsOwnDaemon(t *testing.T) {
 	if !sig.Valid || sig.Signer != "gnome-keyring" {
 		t.Skip("no packaged GNOME Keyring daemon here")
 	}
+	loadedCode(t, "", true)
 	const pid = 426100
 	for _, level := range []string{config.RealDataStandard, config.RealDataEvery} {
 		e, ops, _ := realLevel(t, level)
@@ -101,12 +110,13 @@ func TestKeyringFirstReadPerDesktop(t *testing.T) {
 }
 
 // How the daemon is started doesn't make it a driven app: its -r is
-// --replace, not Node's --require, and its environment may not be readable.
+// --replace, not Node's --require.
 func TestKeyringDaemonHoweverStarted(t *testing.T) {
 	sig := provenance.Verify(gnomeDaemon)
 	if !sig.Valid || sig.Signer != "gnome-keyring" {
 		t.Skip("no packaged GNOME Keyring daemon here")
 	}
+	loadedCode(t, "", true)
 	const pid = 426400
 	for _, tc := range []struct {
 		args string
@@ -114,8 +124,8 @@ func TestKeyringDaemonHoweverStarted(t *testing.T) {
 	}{
 		{"--foreground --components=pkcs11,secrets", []string{"LANG=C"}},
 		{"--daemonize --login", []string{"LANG=C"}},
-		{"-r -d", []string{"LANG=C"}},
-		{"--daemonize --login", nil},
+		{"-r -d", []string{"LANG=C", "LD_PRELOAD=", "LD_LIBRARY_PATH=/opt/lib"}},
+		{"--daemonize --login", []string{}},
 	} {
 		e, ops, _ := realEngine(t, true)
 		ops.cmds = map[uint32]string{pid: gnomeDaemon + " " + tc.args}
@@ -125,5 +135,46 @@ func TestKeyringDaemonHoweverStarted(t *testing.T) {
 		if len(ops.suspended) != 0 || len(ops.alerts()) != 0 {
 			t.Errorf("%s (environment %v): suspended %v, alerts %s", tc.args, tc.env, ops.suspended, alertWords(ops.alerts()))
 		}
+	}
+}
+
+// The real daemon with code put into it from memory, where the verdict's own
+// look for foreign code finds none: no pass. Nor when that can't be told.
+func TestKeyringDaemonWithCodeFromMemory(t *testing.T) {
+	sig := provenance.Verify(gnomeDaemon)
+	if !sig.Valid || sig.Signer != "gnome-keyring" {
+		t.Skip("no packaged GNOME Keyring daemon here")
+	}
+	const pid = 426500
+	for _, tc := range []struct {
+		name, code string
+		readable   bool
+		env        []string
+		exited     bool
+	}{
+		{name: "memfd", code: "/memfd:x (deleted)", readable: true, env: []string{"LANG=C"}},
+		{name: "shm", code: "/dev/shm/x.so", readable: true, env: []string{"LANG=C"}},
+		{name: "preload", readable: true, env: []string{"LD_PRELOAD=/proc/9/fd/3"}},
+		{name: "audit", readable: true, env: []string{"LD_AUDIT=/proc/9/fd/3"}},
+		{name: "maps unreadable", env: []string{"LANG=C"}},
+		{name: "environment unreadable", readable: true},
+		{name: "ended", readable: true, env: []string{"LANG=C"}, exited: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			loadedCode(t, tc.code, tc.readable)
+			e, ops, _ := realLevel(t, config.RealDataEvery)
+			ops.images[pid], ops.sigs[gnomeDaemon] = gnomeDaemon, sig
+			e.classifier.Environ = func(uint32) []string { return tc.env }
+			oa := keyringRead(t, pid, gnomeDaemon, loginRing)
+			if tc.exited {
+				oa.Exited = true
+				if why := e.keychainClient(e.classifier, oa, gnomeDaemon, e.realRef(oa.Real, oa.Path)); why != "" {
+					t.Fatalf("passed: %s", why)
+				}
+				return
+			}
+			e.HandleRealRead(oa)
+			onlyAlert(t, ops)
+		})
 	}
 }
