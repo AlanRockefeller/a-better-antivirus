@@ -30,9 +30,10 @@ func keyringRead(t *testing.T, pid uint32, image, file string) *detect.Access {
 // loadedCode has the daemon's maps say code (ok: they can be read).
 func loadedCode(t *testing.T, code string, ok bool) {
 	t.Helper()
-	old := procMemoryCode
+	oldMemory, oldForeign := procMemoryCode, procForeignCode
 	procMemoryCode = func(uint32) (string, bool) { return code, ok }
-	t.Cleanup(func() { procMemoryCode = old })
+	procForeignCode = func(uint32) (string, bool) { return "", false }
+	t.Cleanup(func() { procMemoryCode, procForeignCode = oldMemory, oldForeign })
 }
 
 // The Linux classifier checks the installed file when judging the process
@@ -148,12 +149,14 @@ func TestKeyringDaemonWithCodeFromMemory(t *testing.T) {
 	const pid = 426500
 	for _, tc := range []struct {
 		name, code string
+		foreign    string // (loaded since the verdict's own look)
 		readable   bool
 		env        []string
 		exited     bool
 	}{
 		{name: "memfd", code: "/memfd:x (deleted)", readable: true, env: []string{"LANG=C"}},
 		{name: "shm", code: "/dev/shm/x.so", readable: true, env: []string{"LANG=C"}},
+		{name: "loaded since", foreign: "/home/u/x.so", readable: true, env: []string{"LANG=C"}},
 		{name: "preload", readable: true, env: []string{"LD_PRELOAD=/proc/9/fd/3"}},
 		{name: "audit", readable: true, env: []string{"LD_AUDIT=/proc/9/fd/3"}},
 		{name: "maps unreadable", env: []string{"LANG=C"}},
@@ -162,6 +165,7 @@ func TestKeyringDaemonWithCodeFromMemory(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			loadedCode(t, tc.code, tc.readable)
+			procForeignCode = func(uint32) (string, bool) { return tc.foreign, tc.foreign != "" }
 			e, ops, _ := realLevel(t, config.RealDataEvery)
 			ops.images[pid], ops.sigs[gnomeDaemon] = gnomeDaemon, sig
 			e.classifier.Environ = func(uint32) []string { return tc.env }

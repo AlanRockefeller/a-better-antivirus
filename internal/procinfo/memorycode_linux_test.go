@@ -92,7 +92,13 @@ func TestMemoryCodePreloadedLive(t *testing.T) {
 		t.Skip(err)
 	}
 	defer func() { in.Close(); cmd.Wait() }()
-	if n, _ := out.Read(make([]byte, 1)); n != 1 {
+	// (cat gives this back, after what the library wrote when it was loaded:
+	// there is always something to read.)
+	if _, err := in.Write([]byte("-")); err != nil {
+		t.Skip(err)
+	}
+	b := make([]byte, 1)
+	if _, err := out.Read(b); err != nil || b[0] != 'x' {
 		t.Skip("the library wasn't loaded here")
 	}
 	if name, ok := MemoryCode(uint32(cmd.Process.Pid)); name != lib || !ok {
